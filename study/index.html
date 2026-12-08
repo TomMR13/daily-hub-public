@@ -1,4 +1,65 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#245ac5"><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./icon-192.png"><title>积累</title><style>body{font:16px system-ui;background:#f4f6fa;color:#17243a;margin:0}main{max-width:360px;margin:15vh auto;padding:24px}input,button{font:inherit;padding:12px;box-sizing:border-box}input[type=password],button{width:100%;margin:8px 0}button{background:#245ac5;color:white;border:0;border-radius:8px}</style><main><h1>积累</h1><p>私人知识库 · 本地解密</p><form id="unlock"><input id="pw" type="password" autocomplete="current-password" placeholder="输入解密密码" required><label><input id="remember" type="checkbox" checked> 记住当前设备</label><button>解锁</button></form><p id="status" role="status"></p></main><script>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#245ac5"><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./icon-192.png"><script>(()=>{
+const root=document.documentElement,doc=document,KEY='study-solar-location-v1';
+if(window.__studyThemeCleanup)window.__studyThemeCleanup();
+const fallback={lat:30.2741,lon:120.1551,label:'杭州'};
+function locationData(){try{const p=JSON.parse(localStorage.getItem(KEY)||'null');if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180)return p}catch{}return fallback}
+const rad=Math.PI/180, norm=x=>((x%360)+360)%360;
+function altitude(date,lat,lon){
+ const d=date.getTime()/86400000+2440587.5-2451545;
+ const g=norm(357.529+0.98560028*d)*rad,q=norm(280.459+0.98564736*d);
+ const L=norm(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*rad,e=(23.439-0.00000036*d)*rad;
+ const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L))/rad,dec=Math.asin(Math.sin(e)*Math.sin(L));
+ const H=norm(280.46061837+360.98564736629*d+lon-ra)*rad,phi=lat*rad;
+ return Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(H))/rad;
+}
+function isDark(date,p){return altitude(date,p.lat,p.lon)<-0.833}
+function apply(){
+ const p=locationData(),dark=isDark(new Date(),p),theme=dark?'dark':'light';
+ root.dataset.theme=theme;root.style.colorScheme=theme;
+ const color=dark?'#111827':'#f4f6fa';
+ const meta=doc.querySelector('meta[name="theme-color"]');if(meta)meta.content=color;
+ const f=doc.getElementById('secureNewsFrame');if(f){try{const child=f.contentDocument?.documentElement;if(child){child.dataset.theme=theme;child.style.colorScheme=theme;const m=f.contentDocument.querySelector('meta[name="theme-color"]');if(m)m.content=color}}catch{}}
+ const label=doc.getElementById('solarThemeInfo');if(label)label.textContent=(dark?'深色模式':'浅色模式')+' · '+(p.label||'设备位置')+' · 按日出日落自动切换';
+}
+let timer=0;function tick(){apply();clearTimeout(timer);timer=setTimeout(tick,15000)}
+function wake(){if(doc.visibilityState!=='hidden')tick()}
+window.__studyThemeCleanup=()=>{clearTimeout(timer);doc.removeEventListener('visibilitychange',wake);window.removeEventListener('pageshow',tick);window.removeEventListener('focus',tick)};
+window.secureApplySolarTheme=apply;
+window.secureSolarLocate=()=>{const info=doc.getElementById('solarThemeInfo');if(!navigator.geolocation){if(info)info.textContent='设备不支持定位，仍使用杭州日出日落';return}if(info)info.textContent='正在定位…';navigator.geolocation.getCurrentPosition(pos=>{try{localStorage.setItem(KEY,JSON.stringify({lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100,label:'设备位置'}))}catch{}apply()},()=>{apply();if(info)info.textContent+=' · 定位未授权或失败'},{enableHighAccuracy:false,timeout:10000,maximumAge:86400000})};
+window.secureSolarReset=()=>{try{localStorage.removeItem(KEY)}catch{}apply()};
+doc.addEventListener('visibilitychange',wake);window.addEventListener('pageshow',tick);window.addEventListener('focus',tick);
+if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',apply,{once:true});tick();
+})();</script><title>积累</title><style>body{font:16px system-ui;background:#f4f6fa;color:#17243a;margin:0}main{max-width:360px;margin:15vh auto;padding:24px}input,button{font:inherit;padding:12px;box-sizing:border-box}input[type=password],button{width:100%;margin:8px 0}button{background:#245ac5;color:white;border:0;border-radius:8px}</style><style>
+html[data-theme=light]{color-scheme:light!important;background:#f4f6fa}
+html[data-theme=dark]{color-scheme:dark!important;--bg:#111827;--card:#1b2738;--panel:#1b2738;--ink:#e7edf6;--text:#e7edf6;--sub:#a4b1c5;--muted:#a4b1c5;--line:#35445a;--blue:#8eb3ff;--accent:#8eb3ff;--on:#111827;--red:#ff9298;--green:#81d9b1;background:var(--bg);color:var(--ink)}
+html[data-theme=dark] body{background:var(--bg)!important;color:var(--ink)!important}
+html[data-theme=dark] button,html[data-theme=dark] input:not([type=range]):not([type=checkbox]),html[data-theme=dark] select,html[data-theme=dark] textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme=dark] button.primary,html[data-theme=dark] #moduleTabs button.active,html[data-theme=dark] .news-close-float,html[data-theme=dark] #unlock button{background:#3562ae!important;color:#fff!important;border-color:#4878c4!important}
+html[data-theme=dark] nav,html[data-theme=dark] #moduleTabs,html[data-theme=dark] #politicsTabs{background:#202d42}
+html[data-theme=dark] #tabs,html[data-theme=dark] #vocabTabs{background:transparent}
+html[data-theme=dark] nav button{background:transparent;color:var(--sub)}
+html[data-theme=dark] nav button.active,html[data-theme=dark] #tabs button.active,html[data-theme=dark] #vocabTabs button.active,html[data-theme=dark] #bankMenu>summary,html[data-theme=dark] .pill{background:#283d5d;color:#b2ccff}
+html[data-theme=dark] .panel,html[data-theme=dark] .focus-popup,html[data-theme=dark] article,html[data-theme=dark] #newsOptions{background:var(--card);border-color:var(--line)}
+html[data-theme=dark] .stat{background:transparent}
+html[data-theme=dark] .feedback,html[data-theme=dark] .vRevealArea,html[data-theme=dark] .vRevealArea.is-open,html[data-theme=dark] .vcardhide,html[data-theme=dark] .vtip,html[data-theme=dark] #sourceText{background:#243349;color:var(--ink);border-color:var(--line)}
+html[data-theme=dark] .note{background:#3a3124;color:#f0d39a}
+html[data-theme=dark] .yes,html[data-theme=dark] .ok{color:var(--green);border-color:#3a725c}
+html[data-theme=dark] .no,html[data-theme=dark] .bad,html[data-theme=dark] .red,html[data-theme=dark] .wrongword{color:var(--red);border-color:#80434e}
+html[data-theme=dark] .chosen.yes,html[data-theme=dark] .vchoices button.correct,html[data-theme=dark] .vtag{background:#203e34;color:var(--green);border-color:#4b9275}
+html[data-theme=dark] .chosen.no,html[data-theme=dark] .vchoices button.incorrect{background:#482a35;color:var(--red);border-color:#a85c69}
+html[data-theme=dark] .keycorrect{color:#a7c7ff}
+html[data-theme=dark] .star,html[data-theme=dark] .vstar,html[data-theme=dark] #cloudStatus[data-state=pending]{color:#eac37f}
+html[data-theme=dark] .headline{background:transparent;border:0;color:var(--ink)}
+html[data-theme=dark] .actions button.active,html[data-theme=dark] .filters button.active{background:#283d5d;color:#b2ccff}
+html[data-theme=dark] .news-open{border-color:#5876a5}
+html[data-theme=dark] #toast{background:#304567;color:#fff}
+html[data-theme=dark] [style*="color:#6b778b"]{color:var(--sub)!important}
+html[data-theme=dark] [style*="background:#fff"],html[data-theme=dark] [style*="background:white"]{background:var(--card)!important}
+html[data-theme=dark] #secureNewsFrame{color-scheme:dark}
+html[data-theme=light] #secureNewsFrame{color-scheme:light}
+#solarThemePanel{padding:7px 2px;border-top:1px solid var(--line);font-size:12px}
+#solarThemeInfo{color:var(--sub);margin:4px 0}
+</style><main><h1>积累</h1><p>私人知识库 · 本地解密</p><form id="unlock"><input id="pw" type="password" autocomplete="current-password" placeholder="输入解密密码" required><label><input id="remember" type="checkbox" checked> 记住当前设备</label><button>解锁</button></form><p id="status" role="status"></p></main><script>
 const enc=new TextEncoder(),dec=new TextDecoder(),statusEl=document.getElementById('status');
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open('secure-study-key',1);r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function store(mode,key){const d=await db();return new Promise((ok,no)=>{const t=d.transaction('keys',mode==='get'?'readonly':'readwrite'),s=t.objectStore('keys');const r=mode==='get'?s.get('main'):mode==='put'?s.put(key,'main'):s.delete('main');t.oncomplete=()=>{d.close();ok(r.result)};t.onerror=()=>{d.close();no(t.error)}})}
