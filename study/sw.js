@@ -1,6 +1,6 @@
-const CACHE="secure-study-786a99d021f70999ef6b69607bb8e1457dedee36b30992e57b7d7d2d5206d02e",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-0a5a8e8e80c45b4f576e757c5a8adf98f6eca41d887ed19b68d43c05a9d676d8",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
-const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13260320");
+const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13261520");
 let progress=null,lastReport=0;
 async function report(stage,loaded=0,files=0,force=false){const now=Date.now();progress={type:"SECURE_UPDATE_PROGRESS",version:CACHE,stage,loaded,total:TOTAL,files,fileTotal:FILES.length};if(!force&&now-lastReport<180)return;lastReport=now;try{for(const client of await self.clients.matchAll({type:"window",includeUncontrolled:true}))client.postMessage(progress)}catch{}}
 self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);let loaded=0,files=0;try{
@@ -11,10 +11,10 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.o
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="786a99d021f70999ef6b69607bb8e1457dedee36b30992e57b7d7d2d5206d02e"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="0a5a8e8e80c45b4f576e757c5a8adf98f6eca41d887ed19b68d43c05a9d676d8"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
 })()));
-self.addEventListener("activate",e=>e.waitUntil((async()=>{await self.clients.claim();for(const k of await caches.keys())if(k.startsWith("secure-study-")&&k!==CACHE)await caches.delete(k)})()));
+self.addEventListener("activate",e=>e.waitUntil((async()=>{await self.clients.claim();const older=(await caches.keys()).filter(k=>k.startsWith("secure-study-")&&k!==CACHE);for(const k of older.slice(0,-1))await caches.delete(k)})()));
 self.addEventListener("message",e=>{if(e.data==="ACTIVATE_UPDATE")self.skipWaiting();if(e.data==="SECURE_UPDATE_STATUS"&&progress)e.source?.postMessage(progress)});
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET"||u.origin!==BASE.origin)return;const target=r.mode==="navigate"&&(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname)?HOME:FILES.includes(u.origin+u.pathname)?u.origin+u.pathname:null;if(target)e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(target)||fetch(r)})())});
