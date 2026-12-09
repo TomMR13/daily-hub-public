@@ -1,4 +1,4 @@
-const CACHE="secure-study-2001dc944dfb75df690dec2e079c58ce47220405937ebdfc537a0c7bac5691df",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-b8d4827973268fa593dbb1a8e547c0f9d2e39acb32e778a976a0526b15f2c79a",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
 const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13232851");
 let progress=null,lastReport=0;
@@ -11,7 +11,7 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.o
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="2001dc944dfb75df690dec2e079c58ce47220405937ebdfc537a0c7bac5691df"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="b8d4827973268fa593dbb1a8e547c0f9d2e39acb32e778a976a0526b15f2c79a"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
 })()));
