@@ -1,6 +1,6 @@
-const CACHE="secure-study-82eafef43a7f252d8dc71050064458cfdc803cdbce47f7b87c20d64ebb163b3a",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-3cdc56bf47814be1920957b0d61ccb44ff1e4e61ca943e3285b16d83a33d6763",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
-const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13834013");
+const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13858769");
 const CLEANUP_META=new URL(".secure-study-cleanup.json",BASE).href;
 const isStudyCache=name=>/^secure-study-(?:[a-f0-9]{64}|v1)$/.test(name)||/^daily-hub-study-pwa-[a-zA-Z0-9-]+$/.test(name);
 let progress=null,lastReport=0;
@@ -12,7 +12,7 @@ async function cleanupCandidates(){const result=[];for(const name of await cache
  if(keys.every(r=>{const u=new URL(r.url);return u.origin===BASE.origin&&u.pathname.startsWith(BASE.pathname)}))result.push(name);
 }return result}
 async function cleanupAfterBoot(hash,source){
- if(hash!=="82eafef43a7f252d8dc71050064458cfdc803cdbce47f7b87c20d64ebb163b3a"||!source?.url)return false;
+ if(hash!=="3cdc56bf47814be1920957b0d61ccb44ff1e4e61ca943e3285b16d83a33d6763"||!source?.url)return false;
  const u=new URL(source.url);if(u.origin!==BASE.origin||!(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname))return false;
  if(!(await caches.keys()).includes(CACHE))return false;
  const current=await caches.open(CACHE);
@@ -36,7 +36,7 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const obsolete=await c
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="82eafef43a7f252d8dc71050064458cfdc803cdbce47f7b87c20d64ebb163b3a"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="3cdc56bf47814be1920957b0d61ccb44ff1e4e61ca943e3285b16d83a33d6763"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await c.put(CLEANUP_META,new Response(JSON.stringify(obsolete),{headers:{"Content-Type":"application/json"}}));
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
