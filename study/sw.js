@@ -1,6 +1,20 @@
-const CACHE="secure-study-406ff7e2e63e01d6d8ee260ebac80088506801042e763b7a7ea4adb9cd32ccda",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-df6432a5e55e940b815ebb27db254e40d224ab95bfaf5c8c5efafc6b685445b1",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
-self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(FILES.map(x=>new Request(x,{cache:"reload"})));const b=await (await c.match(new URL("payload.bin",BASE).href)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="406ff7e2e63e01d6d8ee260ebac80088506801042e763b7a7ea4adb9cd32ccda"){await caches.delete(CACHE);throw Error("Encrypted payload version mismatch");}})()));
+const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13172835");
+let progress=null,lastReport=0;
+async function report(stage,loaded=0,files=0,force=false){const now=Date.now();progress={type:"SECURE_UPDATE_PROGRESS",version:CACHE,stage,loaded,total:TOTAL,files,fileTotal:FILES.length};if(!force&&now-lastReport<180)return;lastReport=now;try{for(const client of await self.clients.matchAll({type:"window",includeUncontrolled:true}))client.postMessage(progress)}catch{}}
+self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);let loaded=0,files=0;try{
+ await report("download",0,0,true);
+ for(const url of FILES){const response=await fetch(new Request(url,{cache:"reload"}));if(!response.ok)throw Error("Asset download failed");
+ if(url===PAYLOAD&&response.body){const reader=response.body.getReader(),chunks=[];while(true){const {done,value}=await reader.read();if(done)break;chunks.push(value);loaded+=value.byteLength;await report("download",loaded,files)}const bytes=new Uint8Array(loaded);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}await c.put(url,new Response(bytes,{headers:{"Content-Type":"application/octet-stream"}}))}
+ else{await c.put(url,response);if(url===PAYLOAD)loaded=(await (await c.match(url)).arrayBuffer()).byteLength}
+ files++;await report("download",loaded,files,true);
+ }
+ await report("verify",loaded,files,true);
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="df6432a5e55e940b815ebb27db254e40d224ab95bfaf5c8c5efafc6b685445b1"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ await report("ready",loaded,files,true);
+ }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
+})()));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{await self.clients.claim();for(const k of await caches.keys())if(k.startsWith("secure-study-")&&k!==CACHE)await caches.delete(k)})()));
-self.addEventListener("message",e=>{if(e.data==="ACTIVATE_UPDATE")self.skipWaiting()});
+self.addEventListener("message",e=>{if(e.data==="ACTIVATE_UPDATE")self.skipWaiting();if(e.data==="SECURE_UPDATE_STATUS"&&progress)e.source?.postMessage(progress)});
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET"||u.origin!==BASE.origin)return;const target=r.mode==="navigate"&&(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname)?HOME:FILES.includes(u.origin+u.pathname)?u.origin+u.pathname:null;if(target)e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(target)||fetch(r)})())});
