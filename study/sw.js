@@ -1,6 +1,6 @@
-const CACHE="secure-study-85987dfa228ba23e6ea56b58add819aa421d042a317168d6e3813504d0ddd2ab",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-4fef81854473df33c15848984c510cb2a278ea78b1453c0f009aa832bccc9d8e",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
-const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13678992");
+const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13680320");
 const CLEANUP_META=new URL(".secure-study-cleanup.json",BASE).href;
 const isStudyCache=name=>/^secure-study-(?:[a-f0-9]{64}|v1)$/.test(name)||/^daily-hub-study-pwa-[a-zA-Z0-9-]+$/.test(name);
 let progress=null,lastReport=0;
@@ -12,7 +12,7 @@ async function cleanupCandidates(){const result=[];for(const name of await cache
  if(keys.every(r=>{const u=new URL(r.url);return u.origin===BASE.origin&&u.pathname.startsWith(BASE.pathname)}))result.push(name);
 }return result}
 async function cleanupAfterBoot(hash,source){
- if(hash!=="85987dfa228ba23e6ea56b58add819aa421d042a317168d6e3813504d0ddd2ab"||!source?.url)return false;
+ if(hash!=="4fef81854473df33c15848984c510cb2a278ea78b1453c0f009aa832bccc9d8e"||!source?.url)return false;
  const u=new URL(source.url);if(u.origin!==BASE.origin||!(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname))return false;
  if(!(await caches.keys()).includes(CACHE))return false;
  const current=await caches.open(CACHE);
@@ -36,11 +36,12 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const obsolete=await c
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="85987dfa228ba23e6ea56b58add819aa421d042a317168d6e3813504d0ddd2ab"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="4fef81854473df33c15848984c510cb2a278ea78b1453c0f009aa832bccc9d8e"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await c.put(CLEANUP_META,new Response(JSON.stringify(obsolete),{headers:{"Content-Type":"application/json"}}));
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
 })()));
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("message",e=>{if(e.data==="ACTIVATE_UPDATE")self.skipWaiting();if(e.data==="SECURE_UPDATE_STATUS"&&progress)e.source?.postMessage(progress);if(e.data?.type==="SECURE_STUDY_BOOT_OK")e.waitUntil(cleanupAfterBoot(e.data.hash,e.source).catch(()=>false))});
-self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET"||u.origin!==BASE.origin)return;const target=r.mode==="navigate"&&(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname)?HOME:FILES.includes(u.origin+u.pathname)?u.origin+u.pathname:null;if(target)e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(target)||fetch(r)})())});
+self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET"||u.origin!==BASE.origin)return;// Exact app-root GETs must resolve to the cached shell even when WebKit reports a reload as non-navigate.
+const target=u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname?HOME:FILES.includes(u.origin+u.pathname)?u.origin+u.pathname:null;if(target)e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(target)||fetch(r)})())});
