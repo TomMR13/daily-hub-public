@@ -1,6 +1,6 @@
-const CACHE="secure-study-2833de285380ebfb03dac12dbfa64d2c567884ea4b239d4a6f70a485f559bf59",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-a18c64d611f67384367a2c924e2c32b1f29a48750cbe1dba3bf09a8696121880",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
-const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13250290");
+const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("13256548");
 let progress=null,lastReport=0;
 async function report(stage,loaded=0,files=0,force=false){const now=Date.now();progress={type:"SECURE_UPDATE_PROGRESS",version:CACHE,stage,loaded,total:TOTAL,files,fileTotal:FILES.length};if(!force&&now-lastReport<180)return;lastReport=now;try{for(const client of await self.clients.matchAll({type:"window",includeUncontrolled:true}))client.postMessage(progress)}catch{}}
 self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);let loaded=0,files=0;try{
@@ -11,7 +11,7 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.o
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="2833de285380ebfb03dac12dbfa64d2c567884ea4b239d4a6f70a485f559bf59"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="a18c64d611f67384367a2c924e2c32b1f29a48750cbe1dba3bf09a8696121880"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
 })()));
