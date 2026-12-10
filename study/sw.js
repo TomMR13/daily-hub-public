@@ -1,4 +1,4 @@
-const CACHE="secure-study-393a35a61bd6455588897da46d75ecdaf909ce12b7efe5bce1ec12071073d7d2",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
+const CACHE="secure-study-2ea6a3afbe2b354eaab7fd012c8379f69ccc822b691b412a832f8caffc960c8b",BASE=new URL(self.registration.scope),HOME=new URL("index.html",BASE).href;
 const FILES=["index.html","payload.bin","manifest.json","icon-192.png","icon-512.png"].map(x=>new URL(x,BASE).href);
 const PAYLOAD=new URL("payload.bin",BASE).href,TOTAL=Number("14888245");
 const CLEANUP_META=new URL(".secure-study-cleanup.json",BASE).href;
@@ -12,7 +12,7 @@ async function cleanupCandidates(){const result=[];for(const name of await cache
  if(keys.every(r=>{const u=new URL(r.url);return u.origin===BASE.origin&&u.pathname.startsWith(BASE.pathname)}))result.push(name);
 }return result}
 async function cleanupAfterBoot(hash,source){
- if(hash!=="393a35a61bd6455588897da46d75ecdaf909ce12b7efe5bce1ec12071073d7d2"||!source?.url)return false;
+ if(hash!=="2ea6a3afbe2b354eaab7fd012c8379f69ccc822b691b412a832f8caffc960c8b"||!source?.url)return false;
  const u=new URL(source.url);if(u.origin!==BASE.origin||!(u.pathname===BASE.pathname||u.pathname===new URL(HOME).pathname))return false;
  if(!(await caches.keys()).includes(CACHE))return false;
  const current=await caches.open(CACHE);
@@ -36,7 +36,7 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{const obsolete=await c
  files++;await report("download",loaded,files,true);
  }
  await report("verify",loaded,files,true);
- const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="393a35a61bd6455588897da46d75ecdaf909ce12b7efe5bce1ec12071073d7d2"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
+ const b=await (await c.match(PAYLOAD)).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");if(hash!=="2ea6a3afbe2b354eaab7fd012c8379f69ccc822b691b412a832f8caffc960c8b"||b.byteLength!==TOTAL)throw Error("Encrypted payload version mismatch");
  await c.put(CLEANUP_META,new Response(JSON.stringify(obsolete),{headers:{"Content-Type":"application/json"}}));
  await report("ready",loaded,files,true);
  }catch(error){await caches.delete(CACHE);await report("error",loaded,files,true);throw error}
