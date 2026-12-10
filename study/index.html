@@ -255,24 +255,69 @@ async function derive(p){
  const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);
 }
-async function decryptPayload(r,k,onBytes=()=>{}){
- if(!r?.ok)throw new Error('download');
- const b=new Uint8Array(await r.arrayBuffer());
- onBytes();
+async function decryptStudyBytes(b,k){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12));
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
  return {plain,hash};
 }
+async function decryptPayload(r,k){
+ if(!r?.ok)throw Error('download');
+ return decryptStudyBytes(new Uint8Array(await r.arrayBuffer()),k);
+}
+async function downloadStudyBytes(){
+ const controller=new AbortController(),limit=64*1024*1024;
+ let idle,total,active=true,rejectDeadline;
+ const deadline=new Promise((_,reject)=>{rejectDeadline=reject});
+ const fail=()=>{rejectDeadline(new Error('download-timeout'));controller.abort()};
+ const resetIdle=()=>{clearTimeout(idle);if(active)idle=setTimeout(fail,25000)};
+ const monitor=(bytes,expected)=>{
+  if(!active)return;
+  resetIdle();
+  const size=(bytes/1000000).toFixed(1)+' MB';
+  const progress=expected>0?' '+Math.min(100,Math.floor(bytes*100/expected))+'%（'+size+'）':'（已收 '+size+'）';
+  statusEl.textContent='正在下载加密内容'+progress+'…';
+ };
+ resetIdle();total=setTimeout(fail,120000);
+ try{
+  return await Promise.race([deadline,(async()=>{
+   const r=await fetch('./payload.bin',{signal:controller.signal});
+   if(!r?.ok)throw Error(r?.status?'download-http-'+r.status:'download');
+   const encoding=r.headers?.get('content-encoding'),length=Number(r.headers?.get('content-length'));
+   const expected=!encoding||encoding==='identity'?length:0;
+   if(expected>limit)throw Error('download-size');
+   // Older WebViews can supply an ArrayBuffer but have no streaming reader.
+   if(!r.body?.getReader){
+    const bytes=new Uint8Array(await r.arrayBuffer());
+    if(bytes.byteLength>limit)throw Error('download-size');
+    monitor(bytes.byteLength,expected);
+    return bytes;
+   }
+   const reader=r.body.getReader(),parts=[];
+   let size=0;
+   resetIdle();
+   while(true){
+    const next=await reader.read();
+    if(next.done)break;
+    if(!active)throw Error('download-timeout');
+    if(!next.value?.byteLength)continue;
+    size+=next.value.byteLength;
+    if(size>limit){void reader.cancel().catch(()=>{});throw Error('download-size')}
+    parts.push(next.value);monitor(size,expected);
+   }
+   const bytes=new Uint8Array(size);let offset=0;
+   for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+   return bytes;
+  })()]);
+ }finally{active=false;clearTimeout(idle);clearTimeout(total)}
+}
 async function loadStudyPayload(k){
- const controller=new AbortController();
- let loaded,active=true;
+ let loaded;
  statusEl.textContent='正在下载加密内容…';
  try{
-  loaded=await unlockWait(async()=>decryptPayload(await fetch('./payload.bin',{signal:controller.signal}),k,()=>{
-   if(active)statusEl.textContent='正在解密内容…';
-  }),16000,'download-timeout');
+  const bytes=await downloadStudyBytes();
+  statusEl.textContent='正在解密内容…';
+  loaded=await unlockWait(()=>decryptStudyBytes(bytes,k),12000,'decrypt-timeout');
  }catch(original){
-  active=false;controller.abort();
   if(!('caches' in window))throw original;
   statusEl.textContent='正在检查离线缓存…';
   try{
@@ -286,7 +331,7 @@ async function loadStudyPayload(k){
    },5500,'cache-timeout');
   }catch{throw original}
   try{sessionStorage.setItem('secure-study-recovery','1')}catch{}
- }finally{active=false}
+ }
  return loaded;
 }
 async function openStudy(k,remember){
@@ -306,7 +351,11 @@ async function openStudy(k,remember){
 let manualUnlock=false;
 const unlockError=e=>e?.message==='crypto-unavailable'?'此网页环境不支持解密，请用更新后的系统 WebView 或浏览器。':
  e?.message==='derive-timeout'?'设备解密超时，请退出重试，或先用旧版。':
- e?.message==='download-timeout'||e?.message==='download'||e?.name==='TypeError'?'未能下载加密内容，请检查网络后重试。':
+ e?.message==='download-timeout'?'加密内容下载超时，请检查网络后重试。':
+ e?.message==='download-size'?'加密包超出本次下载容量，请联系维护者。':
+ e?.message==='decrypt-timeout'?'内容已下载，但设备解密超时，请重试或先用旧版。':
+ /^download-http-\d{3}$/.test(e?.message||'')?'加密内容服务器返回 HTTP '+e.message.slice(-3)+'，请稍后重试。':
+ e?.message==='download'||e?.name==='TypeError'?'连接未能下载加密内容，请检查网络后重试。':
  '无法解密内容，请核对密码，或联网后重试。';
 document.getElementById('unlock').onsubmit=async e=>{
  e.preventDefault();const form=e.target,btn=form.querySelector('button');
