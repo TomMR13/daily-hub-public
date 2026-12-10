@@ -86,12 +86,149 @@ html[data-theme=light] #secureNewsFrame{color-scheme:light}
 #solarThemeToggle{flex:none;min-height:36px}
 #solarThemePanel .study-status-heading{margin-bottom:0}
 </style><main><h1>积累</h1><p>私人知识库 · 本地解密</p><form id="unlock"><input id="pw" type="password" autocomplete="current-password" placeholder="输入解密密码" required><label><input id="remember" type="checkbox" checked> 记住当前设备</label><button>解锁</button></form><p id="status" role="status"></p></main><script>
+// Called after unlocking; the non-extractable AES key stays in this closure.
+function createSecureNewsReader(key) {
+ const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
+ const base=new URL('./news/',location.href),manifestURL=new URL('manifest.bin',base).href;
+ const dbName='dailyhub-news-encrypted-v2:'+base.pathname;
+ const hex=/^[a-f0-9]{64}$/,dayRE=/^\d{4}-\d{2}-\d{2}$/;
+ let active=null,pending=null;
+ const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+ async function unseal(bytes,kind){
+  const b=new Uint8Array(bytes);
+  if(b.byteLength<29)throw Error('新闻加密包不完整');
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:enc.encode('dailyhub-news-'+kind+'-v1')},key,b.slice(12)));
+ }
+ async function get(url){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('新闻下载失败');return new Uint8Array(await r.arrayBuffer())}
+  finally{clearTimeout(timer)}
+ }
+ function validate(m){
+  if(m?.version!==1||!Array.isArray(m.index?.dates)||!m.index.dates.length||!m.days||!Number.isFinite(Date.parse(m.index.updated)))throw Error('新闻索引不兼容');
+  const dates=m.index.dates;
+  if(new Set(dates).size!==dates.length||Object.keys(m.days).length!==dates.length)throw Error('新闻日期重复');
+  for(const d of dates){const v=m.days[d];if(!dayRE.test(d)||!v||!/^news\/[a-f0-9]{64}\.bin$/.test(v.path)||!hex.test(v.content))throw Error('新闻路径校验失败')}
+  return m;
+ }
+ async function parseManifest(bytes){return validate(JSON.parse(dec.decode(await unseal(bytes,'manifest'))))}
+ // Store only authenticated ciphertext in IndexedDB. A single transaction commits
+ // the new manifest and its changed blobs together, independent of SW/HTTP caches.
+ function openDB(){return new Promise((ok,no)=>{
+  const r=indexedDB.open(dbName,1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('ciphertext');
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('新闻存储被占用'));
+ })}
+ function read(db,id){if(!db)return Promise.resolve(null);return new Promise((ok,no)=>{
+  const tx=db.transaction('ciphertext','readonly'),r=tx.objectStore('ciphertext').get(id);
+  tx.oncomplete=()=>ok(r.result??null);tx.onabort=tx.onerror=()=>no(tx.error||Error('新闻缓存读取失败'));
+ })}
+ function bytes(raw){return raw?new Uint8Array(raw):null}
+ function commit(db,manifest,manifestBytes,changes,expected,prior,rotate){
+  if(!db)return Promise.resolve(false);
+  return new Promise((ok,no)=>{
+   const tx=db.transaction('ciphertext','readwrite'),store=tx.objectStore('ciphertext');
+   let conflict=false;
+   tx.oncomplete=()=>ok(!conflict);tx.onabort=tx.onerror=()=>no(tx.error||Error('新闻缓存保存失败'));
+   const r=store.get('current');
+   r.onsuccess=()=>{
+    // Compare the exact observed manifest, not an unauthenticated timestamp.
+    const current=r.result??null;
+    const a=bytes(current?.bytes),b=bytes(expected?.bytes);
+    if((!!a!==!!b)||(a&&b&&(a.length!==b.length||a.some((x,i)=>x!==b[i])))){conflict=true;return}
+    const keep=new Set([...Object.values(manifest.days).map(v=>v.path),...(prior?Object.values(prior.days).map(v=>v.path):[])]);
+    for(const [path,blob] of changes)store.put(blob.slice().buffer,path);
+    if(rotate&&current&&prior)store.put(current,'previous');
+    store.put({bytes:manifestBytes.slice().buffer},'current');
+    const cursor=store.openKeyCursor();
+    cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;if(typeof c.key==='string'&&/^news\/[a-f0-9]{64}\.bin$/.test(c.key)&&!keep.has(c.key))store.delete(c.key);c.continue()};
+   };
+  })
+ }
+ async function snapshot(m,db,online){
+  const result={'data/focus/index.json':m.index},changes=new Map();
+  const queue=m.index.dates.slice();let downloaded=0;
+  async function worker(){
+   while(queue.length){const day=queue.shift(),meta=m.days[day],name=meta.path.slice(5),url=new URL(name,base).href;
+    async function check(b){
+     if(!b||await sha(b)!==name.slice(0,-4))throw Error('新闻密文校验失败');
+     const plain=await unseal(b,'day');
+     if(await sha(plain)!==meta.content)throw Error('新闻内容校验失败');
+     const data=JSON.parse(dec.decode(plain));
+     if(data.date!==day||!Array.isArray(data.items))throw Error('新闻日期校验失败');
+     return {...data,updated:m.index.updated};
+    }
+    let raw=bytes(await read(db,meta.path).catch(()=>null)),data;
+    try{data=await check(raw)}catch(e){
+     if(!online)throw e;
+     raw=await get(url);data=await check(raw);downloaded++;changes.set(meta.path,raw);
+    }
+    result['data/focus/'+day+'.json']=data;
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
+  return {snapshots:result,downloaded,changes};
+ }
+ async function refresh(){
+  let db=null;try{db=await openDB()}catch{}
+  let saved=null,savedRecord=null;
+  try{
+   savedRecord=await read(db,'current');
+   if(savedRecord?.bytes)saved=await parseManifest(bytes(savedRecord.bytes));
+  }catch{}
+  try{
+   if(navigator.onLine===false)throw Error('offline');
+   const raw=await get(manifestURL),m=await parseManifest(raw);
+   const newest=[active?.manifest,saved].filter(Boolean).sort((a,b)=>Date.parse(b.index.updated)-Date.parse(a.index.updated))[0];
+   if(newest&&Date.parse(m.index.updated)<Date.parse(newest.index.updated))throw Error('新闻版本较旧');
+   const hash=await sha(raw);
+   if(active&&hash===active.hash&&active.persisted)return {...active,offline:false,downloaded:0,changed:false};
+   const verified=await snapshot(m,db,true),changed=!active||active.hash!==hash;
+   let persisted=false,prior=null,rotate=false;
+   try{
+    rotate=!!saved&&await sha(bytes(savedRecord.bytes))!==hash;
+    if(rotate)prior=saved;
+    else{
+     const previous=await read(db,'previous');
+     if(previous?.bytes)prior=await parseManifest(bytes(previous.bytes));
+    }
+   }catch{}
+   try{persisted=await commit(db,m,raw,verified.changes,savedRecord,prior,rotate)}catch{}
+   if(db&&!persisted){
+    // Concurrent writer may have committed a newer generation. Never overwrite it.
+    const current=await read(db,'current').catch(()=>null);
+    if(current?.bytes){
+     try{const other=await parseManifest(bytes(current.bytes));if(Date.parse(other.index.updated)>Date.parse(m.index.updated))throw Error('已有较新新闻缓存')}catch(e){if(e.message==='已有较新新闻缓存')throw e}
+    }
+   }
+   active={snapshots:verified.snapshots,downloaded:verified.downloaded,hash,manifest:m,offline:false,changed,persisted};
+   return active;
+  }catch(error){
+   if(active)return {...active,offline:true,downloaded:0,changed:false};
+   for(const candidate of [await read(db,'current').catch(()=>null),await read(db,'previous').catch(()=>null)]){
+    if(!candidate?.bytes)continue;
+    try{
+     const raw=bytes(candidate.bytes),cached=await parseManifest(raw),verified=await snapshot(cached,db,false);
+     active={snapshots:verified.snapshots,downloaded:0,hash:await sha(raw),manifest:cached,offline:true,changed:false,persisted:true};
+     return active;
+    }catch{}
+   }
+   throw error;
+  }finally{db?.close()}
+ }
+ return function(force=true){
+  if(!force&&active)return Promise.resolve({...active,downloaded:0,changed:false});
+  if(!pending)pending=refresh().finally(()=>{pending=null});
+  return pending;
+ };
+}
+
 const enc=new TextEncoder(),dec=new TextDecoder(),statusEl=document.getElementById('status');
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open('secure-study-key',1);r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function store(mode,key){const d=await db();return new Promise((ok,no)=>{const t=d.transaction('keys',mode==='get'?'readonly':'readwrite'),s=t.objectStore('keys');const r=mode==='get'?s.get('main'):mode==='put'?s.put(key,'main'):s.delete('main');t.oncomplete=()=>{d.close();ok(r.result)};t.onerror=()=>{d.close();no(t.error)}})}
 async function derive(p){const salt=(await crypto.subtle.digest('SHA-256',enc.encode('TomMR13/daily-hub-public/study/v1'))).slice(0,16);const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])}
 async function decryptPayload(r,k){if(!r?.ok)throw Error('download');const b=new Uint8Array(await r.arrayBuffer());const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12));const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');return {plain,hash}}
-async function openStudy(k,remember){let loaded;try{loaded=await decryptPayload(await fetch('./payload.bin'),k)}catch(original){if(!('caches' in window))throw original;const url=new URL('./payload.bin',location.href).href;for(const name of (await caches.keys()).filter(x=>x.startsWith('secure-study-')).reverse()){try{loaded=await decryptPayload(await (await caches.open(name)).match(url),k);break}catch{}}if(!loaded)throw original;sessionStorage.setItem('secure-study-recovery','1')}if(remember)await store('put',k);window.secureStudyLock=async()=>{await store('delete');location.reload()};document.open();window.secureStudyLoadedPayloadHash=loaded.hash;document.write(dec.decode(loaded.plain));document.close()}
+async function openStudy(k,remember){let loaded;try{loaded=await decryptPayload(await fetch('./payload.bin'),k)}catch(original){if(!('caches' in window))throw original;const url=new URL('./payload.bin',location.href).href;for(const name of (await caches.keys()).filter(x=>x.startsWith('secure-study-')).reverse()){try{loaded=await decryptPayload(await (await caches.open(name)).match(url),k);break}catch{}}if(!loaded)throw original;sessionStorage.setItem('secure-study-recovery','1')}if(remember)await store('put',k);window.secureStudyLock=async()=>{await store('delete');location.reload()};window.secureNewsSnapshot=createSecureNewsReader(k);document.open();window.secureStudyLoadedPayloadHash=loaded.hash;document.write(dec.decode(loaded.plain));document.close()}
 document.getElementById('unlock').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;statusEl.textContent='正在解密…';try{const k=await derive(document.getElementById('pw').value);await openStudy(k,document.getElementById('remember').checked)}catch(e){statusEl.textContent='密码错误、下载失败或设备存储不可用。';btn.disabled=false}};
 (async()=>{try{const k=await store('get');if(k){statusEl.textContent='正在解锁…';await openStudy(k,false)}}catch(e){statusEl.textContent='请重新输入密码。'}})();
 </script></html>
